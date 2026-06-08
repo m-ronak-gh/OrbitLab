@@ -9,4 +9,3 @@ venv/
 *.sqlite
 .DS_Store
 dist/
-README.md

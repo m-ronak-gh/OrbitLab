@@ -7,7 +7,7 @@
   <div class="mb-12 pb-8 flex items-end justify-between" style="border-bottom:1px solid var(--clr-border);">
     <div>
       <p class="section-eyebrow mb-2">Account</p>
-      <h1 class="text-5xl font-black uppercase tracking-tighter">{{ current_user.username }}</h1>
+      <h1 class="text-5xl font-black capitalize tracking-tighter">Welcome, {{ current_user.username }}</h1>
       {% if current_user.bio %}
       <p class="text-sm text-gray-500 mt-3 font-medium max-w-lg">{{ current_user.bio }}</p>
       {% endif %}
@@ -18,6 +18,22 @@
         Joined {{ current_user.created_at.strftime('%b %Y') }}
       </p>
     </div>
+  </div>
+
+  <!-- Change Password -->
+  <div class="mb-12 pb-8" style="border-bottom:1px solid var(--clr-border);">
+    <h2 class="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">Security</h2>
+    <form action="{{ url_for('auth.change_password') }}" method="POST" class="flex gap-4 items-end flex-wrap">
+      <div class="field" style="min-width:200px;">
+        <label>Current Password</label>
+        <input type="password" name="current_password" required placeholder="••••••••">
+      </div>
+      <div class="field" style="min-width:200px;">
+        <label>New Password</label>
+        <input type="password" name="new_password" required minlength="6" placeholder="At least 6 characters">
+      </div>
+      <button type="submit" class="btn btn-secondary" style="padding:10px 16px;">Update Password</button>
+    </form>
   </div>
 
   <!-- Simulation grid -->
@@ -48,7 +64,7 @@
         <span class="text-[9px] text-gray-400 font-bold uppercase">{{ sim.created_at.strftime('%b %d, %Y') }}</span>
         <div class="flex gap-1.5">
           <a href="{{ url_for('main.sandbox', id=sim.id) }}" class="btn btn-primary btn-sm">Open</a>
-          <button onclick="deleteSim({{ sim.id }}, this)" class="btn btn-secondary btn-sm" title="Delete">✕</button>
+          <button onclick="deleteSim(sim.id, this)" class="btn btn-secondary btn-sm" title="Delete">✕</button>
         </div>
       </div>
     </div>

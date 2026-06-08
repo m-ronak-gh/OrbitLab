@@ -55,3 +55,23 @@ def login():
 def logout():
     logout_user()
     return redirect(url_for('main.index'))
+
+
+@auth_bp.route('/change_password', methods=['POST'])
+@login_required
+def change_password():
+    current_pw = request.form.get('current_password', '')
+    new_pw = request.form.get('new_password', '')
+
+    if not current_user.check_password(current_pw):
+        flash('Incorrect current password.')
+        return redirect(url_for('main.profile'))
+    
+    if len(new_pw) < 6:
+        flash('New password must be at least 6 characters.')
+        return redirect(url_for('main.profile'))
+
+    current_user.set_password(new_pw)
+    db.session.commit()
+    flash('Password updated successfully.')
+    return redirect(url_for('main.profile'))
