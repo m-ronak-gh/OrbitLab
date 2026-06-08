@@ -50,6 +50,19 @@ def create_app(config_name=None):
 
     with app.app_context():
         db.create_all()
+        # Add any columns present in models but missing from existing tables
+        from sqlalchemy import inspect, text
+        inspector = inspect(db.engine)
+        for table_name, model in db.Model.metadata.tables.items():
+            if table_name in inspector.get_table_names():
+                existing_cols = {c['name'] for c in inspector.get_columns(table_name)}
+                for col in model.columns:
+                    if col.name not in existing_cols:
+                        col_type = col.type.compile(db.engine.dialect)
+                        db.session.execute(text(
+                            f'ALTER TABLE {table_name} ADD COLUMN {col.name} {col_type}'
+                        ))
+        db.session.commit()
         from .services.demo_seed import seed_demos
         seed_demos()
 
