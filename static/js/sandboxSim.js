@@ -1,9 +1,9 @@
 /* ══════════════════════════════════════════════
    OrbitLab — Sandbox Simulation Engine
    Full 2D N-body simulation with canvas rendering
-   
+
    Expects the template to set:
-     window.SANDBOX_CONFIG = { simId, demoKey, assignmentId, isAuthenticated }
+     window.SANDBOX_CONFIG = { simId, demoKey, isAuthenticated }
    ══════════════════════════════════════════════ */
 
 (function () {
@@ -19,7 +19,7 @@
 
   var ctx = canvas.getContext('2d');
 
-  window.simParams = { G: 100, dt: 0.4, soft: 5, trailLen: 120 };
+  window.simParams = { G: 100, dt: 0.1, soft: 5, trailLen: 120 };
   window.placingParams = { mass: 20, radius: 0, color: null };
 
   var bodies = [];
@@ -466,6 +466,87 @@
     setTimeout(function () { hud.textContent = oldText; }, 2500);
   };
 
+  /* ── Config Panel API (used by configPanel.js) ── */
+
+  /**
+   * Serialise current simulation state into the standard config JSON format.
+   * @returns {{ G: number, softening: number, bodies: Array }}
+   */
+  window.exportConfig = function () {
+    return {
+      G: simParams.G,
+      softening: simParams.soft,
+      bodies: bodies.map(function (b) {
+        return {
+          name: b.name,
+          x: Math.round(b.x * 1000) / 1000,
+          y: Math.round(b.y * 1000) / 1000,
+          vx: Math.round(b.vx * 1000) / 1000,
+          vy: Math.round(b.vy * 1000) / 1000,
+          mass: b.mass,
+          color: b.color || '#cccccc',
+          radius: Math.round(b.radius * 100) / 100,
+        };
+      }),
+    };
+  };
+
+  /**
+   * Load a config JSON object into the simulation, replacing all bodies.
+   * @param {{ G: number, softening: number, bodies: Array }} cfg
+   */
+  window.importConfig = function (cfg) {
+    if (!cfg || typeof cfg.G !== 'number' || !Array.isArray(cfg.bodies)) {
+      console.warn('[importConfig] Invalid config — needs G and bodies[]');
+      return;
+    }
+    simParams.G = cfg.G;
+    simParams.soft = cfg.softening != null ? cfg.softening : simParams.soft;
+    // Sync sliders if they exist
+    var gCtrl = document.getElementById('ctrl-g');
+    var gVal = document.getElementById('gval');
+    if (gCtrl) { gCtrl.value = cfg.G; }
+    if (gVal) { gVal.textContent = cfg.G; }
+    bodies = cfg.bodies.map(function (bd) {
+      return new Body(
+        bd.x, bd.y, bd.vx, bd.vy, bd.mass,
+        bd.color || null,
+        bd.name || ('Body ' + (bodies.length + 1)),
+        bd.radius || undefined
+      );
+    });
+    initialBodies = JSON.parse(JSON.stringify(cfg.bodies));
+    computeAcc();
+    autoFit();
+    simTime = 0;
+  };
+
+  /**
+   * Compute total system energy (KE + PE) for a config object.
+   * Works on the raw config format (not live Body objects).
+   * @returns {number}
+   */
+  window.computeEnergyFromConfig = function (cfg) {
+    var G = cfg.G || simParams.G;
+    var soft = cfg.softening != null ? cfg.softening : simParams.soft;
+    var bs = cfg.bodies || [];
+    var ke = 0;
+    var pe = 0;
+    var i, j, dx, dy, r;
+    for (i = 0; i < bs.length; i++) {
+      ke += 0.5 * bs[i].mass * (bs[i].vx * bs[i].vx + bs[i].vy * bs[i].vy);
+    }
+    for (i = 0; i < bs.length; i++) {
+      for (j = i + 1; j < bs.length; j++) {
+        dx = bs[j].x - bs[i].x;
+        dy = bs[j].y - bs[i].y;
+        r = Math.sqrt(dx * dx + dy * dy + soft * soft);
+        pe -= G * bs[i].mass * bs[j].mass / r;
+      }
+    }
+    return ke + pe;
+  };
+
   /* ── Initial State Loading ── */
   var cfg = window.SANDBOX_CONFIG || {};
 
@@ -490,21 +571,5 @@
     })();
   } else if (cfg.demoKey) {
     loadDemo(cfg.demoKey);
-  } else if (cfg.assignmentId) {
-    (async function () {
-      var r = await fetch('/api/simulations/' + cfg.assignmentId);
-      var d = await r.json();
-      if (d.config) {
-        simParams.G = d.config.G || 100;
-        document.getElementById('ctrl-g').value = simParams.G;
-        document.getElementById('gval').textContent = simParams.G;
-        bodies = (d.config.bodies || []).map(function (bd) {
-          return new Body(bd.x, bd.y, bd.vx, bd.vy, bd.mass, bd.color, bd.name || 'Body', bd.radius);
-        });
-        initialBodies = JSON.parse(JSON.stringify(d.config.bodies || []));
-        computeAcc();
-        autoFit();
-      }
-    })();
   }
 })();

@@ -1,0 +1,60 @@
+{% extends "layout.html" %}
+{% block title %}Admin — Simulations{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto px-6 py-12">
+  <div class="mb-8 pb-6 flex items-center justify-between" style="border-bottom:1px solid var(--clr-border);">
+    <div>
+      <p class="section-eyebrow mb-1">Administration</p>
+      <h1 class="text-3xl font-black uppercase tracking-tighter">Simulations</h1>
+    </div>
+    <a href="{{ url_for('admin.overview') }}" class="btn btn-ghost btn-sm">← Overview</a>
+  </div>
+
+  <div style="border:1px solid var(--clr-border);">
+    <table style="width:100%; border-collapse:collapse;">
+      <thead>
+        <tr style="border-bottom:1px solid var(--clr-border); background:var(--clr-surface);">
+          <th class="p-4 text-left text-[10px] font-black uppercase tracking-widest">Title</th>
+          <th class="p-4 text-left text-[10px] font-black uppercase tracking-widest">Author</th>
+          <th class="p-4 text-left text-[10px] font-black uppercase tracking-widest">Scenario</th>
+          <th class="p-4 text-left text-[10px] font-black uppercase tracking-widest">Public</th>
+          <th class="p-4 text-left text-[10px] font-black uppercase tracking-widest">Created</th>
+          <th class="p-4 text-left text-[10px] font-black uppercase tracking-widest">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sim in pagination.items %}
+        <tr style="border-bottom:1px solid var(--clr-border);">
+          <td class="p-4 text-sm font-bold">{{ sim.title }}</td>
+          <td class="p-4 text-xs text-gray-500">{{ sim.author.username }}</td>
+          <td class="p-4"><span class="tag text-[9px]">{{ sim.scenario }}</span></td>
+          <td class="p-4 text-xs">{{ '✓' if sim.is_public else '—' }}</td>
+          <td class="p-4 text-xs text-gray-500">{{ sim.created_at.strftime('%b %d, %Y') }}</td>
+          <td class="p-4">
+            <div class="flex gap-2">
+              <a href="{{ url_for('main.sandbox', id=sim.id) }}" class="btn btn-ghost btn-sm" style="font-size:10px;">Open</a>
+              <form method="POST" action="{{ url_for('admin.delete_sim', sid=sim.id) }}" onsubmit="return confirm('Delete this simulation?');">
+                <button type="submit" class="btn btn-ghost btn-sm" style="color:#ef5350; font-size:10px;">Delete</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pagination.pages > 1 %}
+  <div class="flex gap-4 mt-8 justify-center">
+    {% if pagination.has_prev %}
+    <a href="{{ url_for('admin.simulations', page=pagination.prev_num) }}" class="btn btn-secondary btn-sm">← Prev</a>
+    {% endif %}
+    <span class="text-xs font-bold uppercase">Page {{ pagination.page }} / {{ pagination.pages }}</span>
+    {% if pagination.has_next %}
+    <a href="{{ url_for('admin.simulations', page=pagination.next_num) }}" class="btn btn-secondary btn-sm">Next →</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

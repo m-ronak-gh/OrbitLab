@@ -1,0 +1,65 @@
+{% extends "layout.html" %}
+{% block title %}Admin — Demos{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto px-6 py-12">
+  <div class="mb-8 pb-6 flex items-center justify-between" style="border-bottom:1px solid var(--clr-border);">
+    <div>
+      <p class="section-eyebrow mb-1">Administration</p>
+      <h1 class="text-3xl font-black uppercase tracking-tighter">Demos</h1>
+    </div>
+    <div class="flex gap-3">
+      <a href="{{ url_for('admin.new_demo') }}" class="btn btn-primary btn-sm">+ New Demo</a>
+      <a href="{{ url_for('admin.overview') }}" class="btn btn-ghost btn-sm">← Overview</a>
+    </div>
+  </div>
+
+  <div style="border:1px solid var(--clr-border);">
+    <table style="width:100%; border-collapse:collapse;">
+      <thead>
+        <tr style="border-bottom:1px solid var(--clr-border); background:var(--clr-surface);">
+          <th class="p-4 text-left text-[10px] font-black uppercase tracking-widest">#</th>
+          <th class="p-4 text-left text-[10px] font-black uppercase tracking-widest">Title</th>
+          <th class="p-4 text-left text-[10px] font-black uppercase tracking-widest">Key</th>
+          <th class="p-4 text-left text-[10px] font-black uppercase tracking-widest">Scenario</th>
+          <th class="p-4 text-left text-[10px] font-black uppercase tracking-widest">Difficulty</th>
+          <th class="p-4 text-left text-[10px] font-black uppercase tracking-widest">Status</th>
+          <th class="p-4 text-left text-[10px] font-black uppercase tracking-widest">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for demo in demos %}
+        <tr style="border-bottom:1px solid var(--clr-border); {% if not demo.is_published %}opacity:0.5;{% endif %}">
+          <td class="p-4 text-xs text-gray-400 mono">{{ demo.sort_order }}</td>
+          <td class="p-4 text-sm font-bold">{{ demo.title }}</td>
+          <td class="p-4 text-xs mono text-gray-500">{{ demo.key }}</td>
+          <td class="p-4"><span class="tag text-[9px]">{{ demo.scenario }}</span></td>
+          <td class="p-4 text-xs text-gray-500">{{ demo.difficulty }}</td>
+          <td class="p-4">
+            {% if demo.is_published %}
+            <span class="tag text-[9px]" style="border-color:#4caf50;color:#4caf50;">Published</span>
+            {% else %}
+            <span class="tag text-[9px]" style="color:var(--clr-text-muted);">Hidden</span>
+            {% endif %}
+          </td>
+          <td class="p-4">
+            <div class="flex gap-2 flex-wrap">
+              <a href="{{ url_for('main.sandbox', demo=demo.key) }}" class="btn btn-ghost btn-sm" style="font-size:10px;">Preview</a>
+              <a href="{{ url_for('admin.edit_demo', did=demo.id) }}" class="btn btn-secondary btn-sm" style="font-size:10px;">Edit</a>
+              <form method="POST" action="{{ url_for('admin.toggle_demo', did=demo.id) }}" style="display:inline;">
+                <button type="submit" class="btn btn-ghost btn-sm" style="font-size:10px;">
+                  {{ 'Unpublish' if demo.is_published else 'Publish' }}
+                </button>
+              </form>
+              <form method="POST" action="{{ url_for('admin.delete_demo', did=demo.id) }}" onsubmit="return confirm('Delete {{ demo.title }}?');" style="display:inline;">
+                <button type="submit" class="btn btn-ghost btn-sm" style="color:#ef5350; font-size:10px;">Delete</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
