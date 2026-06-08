@@ -1,0 +1,185 @@
+{% extends "layout.html" %}
+{% block title %}Admin — {{ 'Edit' if demo else 'New' }} Demo{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-6 py-12">
+  <div class="mb-8 pb-6 flex items-center justify-between" style="border-bottom:1px solid var(--clr-border);">
+    <div>
+      <p class="section-eyebrow mb-1">Administration</p>
+      <h1 class="text-3xl font-black uppercase tracking-tighter">{{ 'Edit Demo' if demo else 'New Demo' }}</h1>
+    </div>
+    <a href="{{ url_for('admin.demos_list') }}" class="btn btn-ghost btn-sm">← Demos</a>
+  </div>
+
+  <form method="POST" class="grid md:grid-cols-2 gap-12">
+
+    <!-- Left: Metadata -->
+    <div class="space-y-5">
+      <h2 class="text-xs font-black uppercase tracking-widest text-gray-400 pb-2" style="border-bottom:1px solid var(--clr-border);">Metadata</h2>
+
+      <div class="field">
+        <label>Key (slug) {% if demo %}<span class="text-[10px] text-gray-400">— readonly</span>{% endif %}</label>
+        <input type="text" name="key" value="{{ demo.key if demo else '' }}"
+               {% if demo %}readonly{% endif %}
+               placeholder="e.g. figure_eight" required>
+      </div>
+
+      <div class="field">
+        <label>Title</label>
+        <input type="text" name="title" value="{{ demo.title if demo else '' }}" required placeholder="Human-readable title">
+      </div>
+
+      <div class="field">
+        <label>Description</label>
+        <textarea name="description" rows="3" placeholder="What does this demo demonstrate?">{{ demo.description if demo else '' }}</textarea>
+      </div>
+
+      <div class="grid grid-cols-2 gap-4">
+        <div class="field">
+          <label>Scenario</label>
+          <select name="scenario">
+            {% for v in ['2body', '3body', 'nbody', 'custom'] %}
+            <option value="{{ v }}" {{ 'selected' if demo and demo.scenario == v }}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label>Difficulty</label>
+          <select name="difficulty">
+            {% for v in ['beginner', 'intermediate', 'advanced'] %}
+            <option value="{{ v }}" {{ 'selected' if demo and demo.difficulty == v }}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Concepts <span class="text-[10px] text-gray-400">(comma-separated keys)</span></label>
+        <input type="text" name="concepts"
+               value="{{ (demo.concepts | from_json) | join(', ') if demo else '' }}"
+               placeholder="e.g. keplers_laws, two_body">
+      </div>
+
+      <div class="field">
+        <label>Learning Points <span class="text-[10px] text-gray-400">(one per line)</span></label>
+        <textarea name="learning_points" rows="4" placeholder="Each line becomes one bullet point.">{{ (demo.learning_points | from_json) | join('\n') if demo else '' }}</textarea>
+      </div>
+
+      <div class="grid grid-cols-2 gap-4">
+        <div class="field">
+          <label>Sort Order</label>
+          <input type="number" name="sort_order" value="{{ demo.sort_order if demo else 0 }}" min="0">
+        </div>
+        <div class="field" style="display:flex; align-items:flex-end; padding-bottom:4px;">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" name="is_published" {{ 'checked' if not demo or demo.is_published }}>
+            <span class="text-sm font-medium">Published</span>
+          </label>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary w-full justify-center" style="padding:12px;">
+        {{ 'Update Demo' if demo else 'Create Demo' }} →
+      </button>
+    </div>
+
+    <!-- Right: Config JSON -->
+    <div class="space-y-5">
+      <h2 class="text-xs font-black uppercase tracking-widest text-gray-400 pb-2" style="border-bottom:1px solid var(--clr-border);">Physics Config JSON</h2>
+
+      <textarea name="config_json" id="admin-config-json" rows="20"
+                style="font-family:'JetBrains Mono',monospace; font-size:11px; width:100%; padding:10px; background:var(--clr-bg); color:var(--clr-text); border:1px solid var(--clr-border); resize:vertical;"
+                placeholder='{"G":100,"softening":0.5,"bodies":[{"name":"Star","x":0,"y":0,"vx":0,"vy":0,"mass":1000,"color":"#FDB813","radius":16}]}'>{{ demo.config_json if demo else '' }}</textarea>
+
+      <div id="admin-validate-result" style="font-family:monospace; font-size:10px; padding:8px; border:1px solid var(--clr-border); min-height:40px; white-space:pre-wrap;"></div>
+
+      <div class="flex gap-3">
+        <button type="button" onclick="validateConfig()" class="btn btn-secondary btn-sm flex-1 justify-center">Validate Physics</button>
+        <button type="button" onclick="prettyPrint()"   class="btn btn-ghost btn-sm flex-1 justify-center">Format JSON</button>
+      </div>
+
+      <!-- Mini canvas preview -->
+      <div style="height:200px; background:var(--clr-bg); border:1px solid var(--clr-border); position:relative; overflow:hidden;">
+        <canvas id="admin-preview-canvas" style="width:100%;height:100%;"></canvas>
+        <div style="position:absolute;top:8px;right:8px;">
+          <button type="button" onclick="runPreview()" class="btn btn-secondary btn-sm" style="font-size:9px;">▶ Preview</button>
+        </div>
+      </div>
+    </div>
+
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function validateConfig() {
+    var raw = document.getElementById('admin-config-json').value.trim();
+    var el = document.getElementById('admin-validate-result');
+    el.textContent = 'Validating…';
+    fetch('/api/demos/validate', {
+      method: 'POST',
+      body: raw,
+      headers: { 'Content-Type': 'application/json' }
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (!d.valid) {
+        el.style.color = '#ef5350';
+        el.textContent = '✗ ' + d.error;
+      } else {
+        el.style.color = d.bound ? '#4caf50' : '#ff9800';
+        el.textContent = [
+          '✓ Valid — ' + d.n_bodies + ' bodies',
+          'E₀ = ' + d.E0 + '  KE=' + d.KE + '  PE=' + d.PE,
+          d.bound ? '→ Bound system (E < 0)' : '→ Unbound / hyperbolic (E > 0)',
+          d.warning ? '⚠ ' + d.warning : ''
+        ].filter(Boolean).join('\n');
+      }
+    })
+    .catch(function(e) {
+      el.style.color = '#ef5350';
+      el.textContent = 'Request failed: ' + e.message;
+    });
+  }
+
+  function prettyPrint() {
+    var ta = document.getElementById('admin-config-json');
+    try {
+      ta.value = JSON.stringify(JSON.parse(ta.value), null, 2);
+    } catch(e) {
+      alert('Invalid JSON: ' + e.message);
+    }
+  }
+
+  function runPreview() {
+    var raw = document.getElementById('admin-config-json').value;
+    var cfg;
+    try { cfg = JSON.parse(raw); } catch(e) { alert('Invalid JSON'); return; }
+    if (!cfg.bodies) { alert('No bodies in config'); return; }
+
+    var canvas = document.getElementById('admin-preview-canvas');
+    var w = canvas.width = canvas.offsetWidth;
+    var h = canvas.height = canvas.offsetHeight;
+    var ctx = canvas.getContext('2d');
+    var G = cfg.G || 100;
+    var soft = cfg.softening || 0.5;
+
+    var bods = cfg.bodies.map(function(b) {
+      return { x:b.x, y:b.y, vx:b.vx, vy:b.vy, mass:b.mass, color:b.color||'#aaa', ax:0, ay:0, trail:[] };
+    });
+
+    var minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
+    bods.forEach(function(b){if(b.x<minX)minX=b.x;if(b.x>maxX)maxX=b.x;if(b.y<minY)minY=b.y;if(b.y>maxY)maxY=b.y;});
+    var cx=(minX+maxX)/2,cy=(minY+maxY)/2;
+    var span=Math.max(maxX-minX,maxY-minY,200);
+    var scale=Math.min(w,h)/(span*1.6);
+    function wx(x){return(x-cx)*scale+w/2;}
+    function wy(y){return(y-cy)*scale+h/2;}
+    function acc(){bods.forEach(function(b){b.ax=0;b.ay=0;});for(var i=0;i<bods.length;i++)for(var j=i+1;j<bods.length;j++){var dx=bods[j].x-bods[i].x,dy=bods[j].y-bods[i].y;var d2=dx*dx+dy*dy+soft*soft;var d=Math.sqrt(d2),f=G/d2;var fx=f*dx/d,fy=f*dy/d;bods[i].ax+=fx*bods[j].mass;bods[i].ay+=fy*bods[j].mass;bods[j].ax-=fx*bods[i].mass;bods[j].ay-=fy*bods[i].mass;}}
+    acc();
+    function loop(){requestAnimationFrame(loop);var dt=0.4;bods.forEach(function(b){b.vx+=b.ax*dt*0.5;b.vy+=b.ay*dt*0.5;});bods.forEach(function(b){b.trail.push({x:b.x,y:b.y});if(b.trail.length>80)b.trail.shift();b.x+=b.vx*dt;b.y+=b.vy*dt;});acc();bods.forEach(function(b){b.vx+=b.ax*dt*0.5;b.vy+=b.ay*dt*0.5;});ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);bods.forEach(function(b){if(b.trail.length>1){ctx.beginPath();ctx.moveTo(wx(b.trail[0].x),wy(b.trail[0].y));b.trail.forEach(function(p){ctx.lineTo(wx(p.x),wy(p.y));});ctx.strokeStyle='#333';ctx.lineWidth=0.5;ctx.stroke();}var sx=wx(b.x),sy=wy(b.y);var r=Math.max(2,Math.cbrt(b.mass)*1.2*scale);ctx.beginPath();ctx.arc(sx,sy,r,0,Math.PI*2);ctx.fillStyle=b.color;ctx.fill();});}
+    loop();
+  }
+</script>
+{% endblock %}

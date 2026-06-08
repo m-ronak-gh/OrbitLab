@@ -2,36 +2,31 @@
    OrbitLab — Demos Preview
    Mini canvas previews for demo cards
 
-   Expects window.DEMO_DATA to be set by the template
+   Fetches demo configs from /api/demos.
    ══════════════════════════════════════════════ */
 
 (function () {
-  var DEMO_DATA = window.DEMO_DATA || {};
-
   function runPreview(canvas, previewBodies, G) {
     var w = canvas.width = canvas.offsetWidth;
     var h = canvas.height = canvas.offsetHeight;
+    if (w === 0 || h === 0) { w = canvas.width = 220; h = canvas.height = 160; }
     var ctx = canvas.getContext('2d');
 
     function getColors() {
       var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
       return {
-        bg: isDark ? '#000000' : '#ffffff',
-        body: isDark ? '#ffffff' : '#000000',
-        trail: isDark ? '#333333' : '#eeeeee'
+        bg:    isDark ? '#000000' : '#ffffff',
+        body:  isDark ? '#ffffff' : '#000000',
+        trail: isDark ? '#333333' : '#eeeeee',
       };
     }
 
     // Clone bodies
     var bods = previewBodies.map(function (b) {
-      return {
-        x: b.x, y: b.y, vx: b.vx, vy: b.vy, mass: b.mass,
-        color: null, ax: 0, ay: 0, trail: []
-      };
+      return { x: b.x, y: b.y, vx: b.vx, vy: b.vy, mass: b.mass, ax: 0, ay: 0, trail: [] };
     });
 
     var soft = 5;
-    // Auto-fit
     var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
     bods.forEach(function (b) {
       if (b.x < minX) minX = b.x;
@@ -98,21 +93,28 @@
       });
     }
 
-    function loop() {
-      requestAnimationFrame(loop);
-      for (var i = 0; i < 3; i++) step();
-      draw();
-    }
+    var animId = null;
+    function loop() { animId = requestAnimationFrame(loop); for (var i = 0; i < 3; i++) step(); draw(); }
     loop();
-
     window.addEventListener('themechanged', draw);
   }
 
-  document.querySelectorAll('.demo-preview-canvas').forEach(function (canvas) {
-    var key = canvas.dataset.key;
-    var d = DEMO_DATA[key];
-    if (d) {
-      setTimeout(function () { runPreview(canvas, d.bodies, d.G); }, 50);
-    }
-  });
+  // Fetch all demos from API, then start previews on matching canvases
+  fetch('/api/demos')
+    .then(function (r) { return r.json(); })
+    .then(function (demos) {
+      var byKey = {};
+      demos.forEach(function (d) { byKey[d.key] = d; });
+
+      document.querySelectorAll('.demo-preview-canvas').forEach(function (canvas) {
+        var key = canvas.dataset.key;
+        var d = byKey[key];
+        if (d && d.config) {
+          setTimeout(function () { runPreview(canvas, d.config.bodies, d.config.G); }, 50);
+        }
+      });
+    })
+    .catch(function (err) {
+      console.warn('[demosPreview] Could not load demos from API:', err);
+    });
 })();

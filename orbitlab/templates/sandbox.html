@@ -1,0 +1,202 @@
+{% extends "layout.html" %}
+{% block title %}Sandbox{% endblock %}
+
+{% block body_class %}sandbox-page{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/sandbox.css') }}">
+<style>
+  /* Config panel styles */
+  #config-panel { border-top:1px solid var(--clr-border); padding-top:1rem; margin-top:0.5rem; }
+  #config-textarea {
+    font-family: var(--font-mono, 'JetBrains Mono', monospace);
+    font-size: 10px;
+    width: 100%;
+    height: 200px;
+    resize: vertical;
+    padding: 8px;
+    background: var(--clr-bg);
+    color: var(--clr-text);
+    border: 1px solid var(--clr-border);
+    transition: border-color 0.2s;
+    tab-size: 2;
+  }
+  #config-textarea[data-running]::after { content: 'Running…'; }
+  #config-error   { font-size:9px; color:#ef5350; margin-top:4px; min-height:12px; font-family:var(--font-mono); word-break:break-all; }
+  #energy-readout { font-size:10px; margin-top:4px; font-family:var(--font-mono); letter-spacing:0.02em; min-height:14px; }
+  .config-panel-btns { display:flex; gap:6px; margin-top:6px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div id="sim-container">
+  <canvas id="sim-canvas"></canvas>
+
+  <!-- HUD: Stats -->
+  <div class="hud-panel" style="top:20px; left:20px;">
+    BODIES: <span id="hud-bodies">0</span> |
+    TIME: <span id="hud-time">0.0</span>S |
+    KE: <span id="hud-ke">0</span>
+    <div id="hud-scenario" style="margin-top:4px; font-weight:900;">CUSTOM SYSTEM</div>
+  </div>
+
+  <!-- Placement Hint -->
+  <div id="place-hint" style="position:absolute; bottom:20px; left:20px; pointer-events:none;">
+    <span class="hud-panel" style="font-size:10px; text-transform:uppercase;">
+      Click: Place | Drag: Velocity | Scroll: Zoom | Right-Drag: Pan
+    </span>
+  </div>
+</div>
+
+<aside id="sidebar">
+  <div class="sidebar-section">
+    <div class="sidebar-title">Simulation Control</div>
+    <div class="flex gap-2 mb-4">
+      <button id="btn-play" onclick="togglePlay()" class="btn btn-primary btn-sm flex-1 justify-center">▶ Play</button>
+      <button onclick="resetSim()" class="btn btn-secondary btn-sm flex-1 justify-center">↺ Reset</button>
+    </div>
+    <button onclick="clearBodies()" class="btn btn-secondary btn-sm w-full justify-center mb-2">✕ Clear All</button>
+    {% if current_user.is_authenticated %}
+    <button onclick="openSaveModal()" class="btn btn-primary btn-sm w-full justify-center">↑ Save Simulation</button>
+    {% else %}
+    <a href="{{ url_for('auth.login') }}" class="btn btn-secondary btn-sm w-full justify-center">Sign in to Save</a>
+    {% endif %}
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">Global Parameters</div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label"><span>Gravity (G)</span> <span id="gval">100</span></div>
+      <input type="range" id="ctrl-g" min="10" max="500" value="100"
+             oninput="simParams.G=+this.value;document.getElementById('gval').textContent=this.value">
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label"><span>Time Speed</span> <span id="dtval">0.4</span></div>
+      <input type="range" id="ctrl-dt" min="0.05" max="2.5" step="0.05" value="0.4"
+             oninput="simParams.dt=+this.value;document.getElementById('dtval').textContent=this.value">
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label"><span>Trail Length</span> <span id="trailval">120</span></div>
+      <input type="range" id="ctrl-trail" min="0" max="1000" value="120"
+             oninput="simParams.trailLen=+this.value;document.getElementById('trailval').textContent=this.value">
+    </div>
+
+    <div class="flex gap-2">
+      <button id="btn-vectors" onclick="toggleVectors()" class="btn btn-secondary btn-sm flex-1 justify-center">Vectors</button>
+      <button id="btn-grid"    onclick="toggleGrid()"    class="btn btn-secondary btn-sm flex-1 justify-center">Grid</button>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">Object Creation</div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label"><span>Next Mass</span> <span id="mass-label">20</span></div>
+      <input type="range" id="ctrl-mass" min="1" max="5000" value="20"
+             oninput="placingParams.mass=+this.value;document.getElementById('mass-label').textContent=this.value">
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label"><span>Next Size</span> <span id="size-label">Auto</span></div>
+      <input type="range" id="ctrl-size" min="0" max="100" value="0"
+             oninput="placingParams.radius=+this.value;document.getElementById('size-label').textContent=this.value || 'Auto'">
+      <div style="font-size:9px; color:var(--clr-text-muted); margin-top:4px;">0 = AUTO-SCALE BY MASS</div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label"><span>Color</span></div>
+      <div class="flex gap-2 flex-wrap">
+        <button onclick="placingParams.color=null"
+                style="width:24px; height:24px; background:var(--clr-text); border:2px solid var(--clr-border); cursor:pointer;" title="Auto (theme color)"></button>
+        <button onclick="placingParams.color='#666666'"
+                style="width:24px; height:24px; background:#666666; border:1px solid var(--clr-border); cursor:pointer;"></button>
+        <button onclick="placingParams.color='#999999'"
+                style="width:24px; height:24px; background:#999999; border:1px solid var(--clr-border); cursor:pointer;"></button>
+        <button onclick="placingParams.color='#cccccc'"
+                style="width:24px; height:24px; background:#cccccc; border:1px solid var(--clr-border); cursor:pointer;"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Config JSON Panel ── -->
+  <div class="sidebar-section" id="config-panel">
+    <div class="sidebar-title" style="display:flex; justify-content:space-between; align-items:center;">
+      <span>Config JSON</span>
+      <button id="config-copy-btn" class="btn btn-ghost btn-sm" style="font-size:9px; padding:2px 6px;">Copy</button>
+    </div>
+
+    <textarea id="config-textarea" spellcheck="false" autocomplete="off"
+              placeholder='Pause the sim to edit config…&#10;&#10;{"G":100,"softening":0.5,"bodies":[…]}'></textarea>
+
+    <div id="config-error"></div>
+    <div id="energy-readout"></div>
+
+    <div class="config-panel-btns">
+      <button id="config-apply-btn" class="btn btn-primary btn-sm flex-1 justify-center">Apply ⌃↵</button>
+    </div>
+    <div style="font-size:9px; color:var(--clr-text-muted); margin-top:6px;">
+      Paste any config and click Apply — or press Ctrl+Enter.
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">Presets</div>
+    <div class="grid grid-cols-1 gap-1" id="preset-list">
+      <!-- Populated from API on page load by configPanel.js init -->
+      <button onclick="loadDemo('solar_system')"   class="demo-btn">Solar System</button>
+      <button onclick="loadDemo('binary_star')"    class="demo-btn">Binary Star</button>
+      <button onclick="loadDemo('unequal_binary')" class="demo-btn">Star + Planet</button>
+      <button onclick="loadDemo('figure_eight')"   class="demo-btn">Figure Eight</button>
+      <button onclick="loadDemo('lagrange_trojan')"class="demo-btn">Lagrange L4/L5</button>
+      <button onclick="loadDemo('hyperbolic_flyby')"class="demo-btn">Slingshot</button>
+      <button onclick="loadDemo('chaotic_three')"  class="demo-btn">Stellar Scatter</button>
+      <button onclick="loadDemo('hohmann_transfer')"class="demo-btn">Hohmann</button>
+      <button onclick="loadDemo('double_binary')"  class="demo-btn">Double Binary</button>
+      <button onclick="loadDemo('laplace_resonance')"class="demo-btn">Laplace 1:2:4</button>
+      <button onclick="loadDemo('eccentric_comet')"class="demo-btn">Comet e=0.85</button>
+    </div>
+  </div>
+</aside>
+
+<div id="save-modal">
+  <div class="card p-7 w-full max-w-sm mx-4">
+    <h2 class="font-semibold text-base mb-1">Save Simulation</h2>
+    <p class="text-xs text-gray-500 mb-5">Your current simulation will be saved to your account and can be shared publicly.</p>
+    <div class="space-y-4">
+      <div class="field">
+        <label>Title</label>
+        <input type="text" id="save-title" placeholder="e.g. Binary star with circumbinary planet">
+      </div>
+      <div class="field">
+        <label>Description</label>
+        <textarea id="save-desc" rows="2" style="resize:none;" placeholder="Briefly describe what makes this interesting…"></textarea>
+      </div>
+      <label class="flex items-center gap-2 cursor-pointer">
+        <input type="checkbox" id="save-public" checked style="accent-color:var(--clr-accent);">
+        <span class="text-sm">Make public in gallery</span>
+      </label>
+      <div class="flex gap-2 pt-1">
+        <button onclick="closeSaveModal()" class="btn btn-ghost flex-1 justify-center">Cancel</button>
+        <button onclick="saveSim()" class="btn btn-primary flex-1 justify-center">Save →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Jinja config injection (data only, no logic) -->
+<script>
+  window.SANDBOX_CONFIG = {
+    simId: {{ sim_id | tojson }},
+    demoKey: {{ demo_key | tojson }},
+    isAuthenticated: {{ current_user.is_authenticated | tojson }}
+  };
+</script>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/sandboxSim.js') }}"></script>
+<script src="{{ url_for('static', filename='js/configPanel.js') }}"></script>
+{% endblock %}

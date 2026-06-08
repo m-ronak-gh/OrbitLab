@@ -1,0 +1,35 @@
+{% extends "layout.html" %}
+{% block title %}Admin — Overview{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto px-6 py-12">
+  <div class="mb-12 pb-8" style="border-bottom:1px solid var(--clr-border);">
+    <p class="section-eyebrow mb-2">Administration</p>
+    <h1 class="text-5xl font-black uppercase tracking-tighter">Admin Panel</h1>
+  </div>
+
+  <!-- Nav -->
+  <div class="flex gap-3 mb-12 flex-wrap">
+    <a href="{{ url_for('admin.overview') }}"    class="btn btn-primary btn-sm">Overview</a>
+    <a href="{{ url_for('admin.users') }}"       class="btn btn-secondary btn-sm">Users</a>
+    <a href="{{ url_for('admin.simulations') }}" class="btn btn-secondary btn-sm">Simulations</a>
+    <a href="{{ url_for('admin.demos_list') }}"  class="btn btn-secondary btn-sm">Demos</a>
+    <a href="{{ url_for('admin.new_demo') }}"    class="btn btn-ghost btn-sm">+ New Demo</a>
+  </div>
+
+  <!-- Stats -->
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-0" style="border-left:1px solid var(--clr-border); border-top:1px solid var(--clr-border);">
+    {% for label, value in [
+      ('Total Users', user_count),
+      ('Simulations', sim_count),
+      ('Total Demos', demo_count),
+      ('Published Demos', pub_demos),
+    ] %}
+    <div class="p-8" style="border-right:1px solid var(--clr-border); border-bottom:1px solid var(--clr-border);">
+      <div class="text-3xl font-black">{{ value }}</div>
+      <div class="text-[10px] font-bold uppercase tracking-widest opacity-60 mt-1">{{ label }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
