@@ -146,45 +146,6 @@ CREATE TABLE demo (
 
 ---
 
-## Physics — Leapfrog Integrator
-
-The simulation uses the **Leapfrog (Störmer–Verlet)** integration scheme, which is symplectic — it conserves a modified Hamiltonian and does not accumulate energy drift over long integrations.
-
-### Algorithm
-
-```javascript
-// Half-kick
-for each body b:
-    b.vx += b.ax * dt * 0.5
-    b.vy += b.ay * dt * 0.5
-
-// Drift
-for each body b:
-    b.x += b.vx * dt
-    b.y += b.vy * dt
-
-// Recompute accelerations
-computeAcc()
-
-// Half-kick
-for each body b:
-    b.vx += b.ax * dt * 0.5
-    b.vy += b.ay * dt * 0.5
-```
-
-### Softened Gravity
-
-To avoid singularities when two bodies pass very close, a softening parameter ε is added to the denominator:
-
-```javascript
-const d2 = dx*dx + dy*dy + ε*ε
-const f  = G / d2
-```
-
-This makes close encounters smooth rather than numerically explosive. The default ε = 5 is appropriate for demonstration.
-
----
-
 ## Getting Started (Local Development)
 
 ### Requirements
